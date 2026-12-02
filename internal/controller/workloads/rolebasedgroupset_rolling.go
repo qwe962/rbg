@@ -218,7 +218,7 @@ func (r *RoleBasedGroupSetReconciler) adoptGroupSetChild(
 		return err
 	}
 	// A child that vanished mid-reconcile is simply absent on the next listing.
-	return client.IgnoreNotFound(r.client.Update(ctx, child))
+	return client.IgnoreNotFound(updateGroupSetChild(ctx, r.client, child))
 }
 
 // recheckGroupSetForAdoption re-reads the set from the API server before it adopts anything it
@@ -347,7 +347,7 @@ func (r *RoleBasedGroupSetReconciler) syncRollingGroupSet(
 		if annotationChanged {
 			// This write is outside the budget and reaches every child at once, so it must not
 			// make them count as unavailable; that would let the next pass update all of them.
-			if err := r.client.Update(ctx, updated); err != nil {
+			if err := updateGroupSetChild(ctx, r.client, updated); err != nil {
 				return changed, err
 			}
 			changed = true
@@ -621,7 +621,7 @@ func (r *RoleBasedGroupSetReconciler) updateRollingGroupSetChild(
 	if err := requestGroupSetChildRollout(updated); err != nil {
 		return err
 	}
-	return r.client.Update(ctx, updated)
+	return updateGroupSetChild(ctx, r.client, updated)
 }
 
 func (r *RoleBasedGroupSetReconciler) createRollingGroupSetChild(
@@ -630,7 +630,7 @@ func (r *RoleBasedGroupSetReconciler) createRollingGroupSetChild(
 	if err := controllerutil.SetControllerReference(set, child, r.scheme); err != nil {
 		return err
 	}
-	if err := r.client.Create(ctx, child); err != nil {
+	if err := createGroupSetChild(ctx, r.client, child); err != nil {
 		if !apierrors.IsAlreadyExists(err) {
 			return err
 		}

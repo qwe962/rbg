@@ -19,6 +19,7 @@ package v1alpha2
 import (
 	"time"
 
+	"k8s.io/apimachinery/pkg/runtime"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/webhook"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
@@ -44,8 +45,9 @@ func (r *RoleBasedGroup) SetupWebhookWithManager(
 		return err
 	}
 	mgr.GetWebhookServer().Register(roleBasedGroupMutatingPath, &webhook.Admission{
-		Handler: &roleBasedGroupDefaultingHandler{
+		Handler: &diffDefaultingHandler{
 			decoder:   admission.NewDecoder(mgr.GetScheme()),
+			newObject: func() runtime.Object { return &RoleBasedGroup{} },
 			defaulter: &RoleBasedGroupDefaulter{},
 		},
 	})
@@ -98,13 +100,22 @@ func (r *ClusterEngineRuntimeProfile) SetupWebhookWithManager(mgr ctrl.Manager) 
 // +kubebuilder:webhook:path=/mutate-workloads-x-k8s-io-v1alpha2-rolebasedgroupset,mutating=true,failurePolicy=fail,sideEffects=None,groups=workloads.x-k8s.io,resources=rolebasedgroupsets,verbs=create;update,versions=v1alpha2,name=mrolebasedgroupset.kb.io,admissionReviewVersions=v1
 
 func (r *RoleBasedGroupSet) SetupWebhookWithManager(mgr ctrl.Manager, enableDeprecatedWorkloadTypes bool) error {
-	return ctrl.NewWebhookManagedBy(mgr).
+	if err := ctrl.NewWebhookManagedBy(mgr).
 		For(r).
 		WithValidator(&RoleBasedGroupSetValidator{
 			EnableDeprecatedWorkloadTypes: enableDeprecatedWorkloadTypes,
 		}).
-		WithDefaulter(&RoleBasedGroupSetDefaulter{}).
-		Complete()
+		Complete(); err != nil {
+		return err
+	}
+	mgr.GetWebhookServer().Register(roleBasedGroupSetMutatingPath, &webhook.Admission{
+		Handler: &diffDefaultingHandler{
+			decoder:   admission.NewDecoder(mgr.GetScheme()),
+			newObject: func() runtime.Object { return &RoleBasedGroupSet{} },
+			defaulter: &RoleBasedGroupSetDefaulter{},
+		},
+	})
+	return nil
 }
 
 // SetupWebhookWithManager sets up the defaulting webhook for RoleInstanceSet

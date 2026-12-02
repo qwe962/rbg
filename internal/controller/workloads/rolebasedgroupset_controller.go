@@ -135,7 +135,7 @@ func (r *RoleBasedGroupSetReconciler) Reconcile(ctx context.Context, req ctrl.Re
 			if err := r.claimGroupSetOrphan(rbgset, rbg); err != nil {
 				return ctrl.Result{}, err
 			}
-			if err := r.client.Update(ctx, rbg); err != nil {
+			if err := updateGroupSetChild(ctx, r.client, rbg); err != nil {
 				if apierrors.IsNotFound(err) {
 					continue
 				}
@@ -308,7 +308,7 @@ func (r *RoleBasedGroupSetReconciler) scaleUp(
 			continue
 		}
 
-		if err := r.client.Create(ctx, rbg); err != nil {
+		if err := createGroupSetChild(ctx, r.client, rbg); err != nil {
 			// If it already exists, ignore the error. This ensures idempotency,
 			// e.g., if the previous reconcile was interrupted after a successful creation.
 			if !apierrors.IsAlreadyExists(err) {
@@ -679,7 +679,7 @@ func (r *RoleBasedGroupSetReconciler) updateExistingRBGs(
 				// Sync labels and annotations from the template
 				r.syncRBGMetadata(rbgset, latestRBG)
 
-				return r.client.Patch(ctx, latestRBG,
+				return patchGroupSetChild(ctx, r.client, latestRBG,
 					client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{}))
 			},
 		)

@@ -29,41 +29,46 @@ import (
 	"sigs.k8s.io/rbgs/api/workloads/constants"
 )
 
-// roleBasedGroupMutatingPath is where the kubebuilder:webhook marker in
-// rolebasedgroup_webhook.go points the mutating webhook configuration.
-const roleBasedGroupMutatingPath = "/mutate-workloads-x-k8s-io-v1alpha2-rolebasedgroup"
+// Paths the kubebuilder:webhook markers in rolebasedgroup_webhook.go point the
+// mutating webhook configurations at.
+const (
+	roleBasedGroupMutatingPath    = "/mutate-workloads-x-k8s-io-v1alpha2-rolebasedgroup"
+	roleBasedGroupSetMutatingPath = "/mutate-workloads-x-k8s-io-v1alpha2-rolebasedgroupset"
+)
 
-// roleBasedGroupDefaultingHandler serves the RoleBasedGroup mutating webhook and
-// patches only what RoleBasedGroupDefaulter changes.
+// diffDefaultingHandler serves a mutating webhook and patches only what its
+// defaulter changes.
 //
 // The handler controller-runtime builds for a CustomDefaulter diffs the request
 // against the whole object re-encoded from the typed struct, so it also writes back
 // every field the struct cannot omit. An inline Pod template stored without a spec
 // gains "spec: {containers: null}", which fails schema validation, so no write to
-// such a RoleBasedGroup is admitted any more (#627). Diffing the typed object before
-// and after defaulting leaves everything the defaulter did not touch as it was sent.
-type roleBasedGroupDefaultingHandler struct {
+// such a RoleBasedGroup or RoleBasedGroupSet is admitted any more (#627). Diffing
+// the typed object before and after defaulting leaves everything the defaulter did
+// not touch as it was sent.
+type diffDefaultingHandler struct {
 	decoder   admission.Decoder
-	defaulter *RoleBasedGroupDefaulter
+	newObject func() runtime.Object
+	defaulter admission.CustomDefaulter
 }
 
 // Handle implements admission.Handler.
-func (h *roleBasedGroupDefaultingHandler) Handle(ctx context.Context, req admission.Request) admission.Response {
+func (h *diffDefaultingHandler) Handle(ctx context.Context, req admission.Request) admission.Response {
 	if req.Operation != admissionv1.Create && req.Operation != admissionv1.Update {
 		return admission.Allowed("")
 	}
-	rbg := &RoleBasedGroup{}
-	if err := h.decoder.Decode(req, rbg); err != nil {
+	obj := h.newObject()
+	if err := h.decoder.Decode(req, obj); err != nil {
 		return admission.Errored(http.StatusBadRequest, err)
 	}
-	before, err := json.Marshal(rbg)
+	before, err := json.Marshal(obj)
 	if err != nil {
 		return admission.Errored(http.StatusInternalServerError, err)
 	}
-	if err := h.defaulter.Default(admission.NewContextWithRequest(ctx, req), rbg); err != nil {
+	if err := h.defaulter.Default(admission.NewContextWithRequest(ctx, req), obj); err != nil {
 		return admission.Denied(err.Error())
 	}
-	after, err := json.Marshal(rbg)
+	after, err := json.Marshal(obj)
 	if err != nil {
 		return admission.Errored(http.StatusInternalServerError, err)
 	}
